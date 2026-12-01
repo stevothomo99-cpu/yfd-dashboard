@@ -13,10 +13,11 @@ import {
 // Full-replace sync of the XPM-native work-item system's reference data
 // (staff/customers/jobs) from a live XPM tenant -- the "wire in real data"
 // step that replaces the trial dummy rows. Tasks are dashboard-native and
-// are never touched here, except that a job dropping out of the partner's
-// InProgress list (completed, reassigned to a different partner, etc.)
-// takes its tasks with it -- consistent with lib/workflow.ts's existing
-// assumption that the jobs table only ever holds current InProgress jobs.
+// are never touched here at all, including when a job drops out of the
+// partner's InProgress list (completed, reassigned to a different partner,
+// etc.) and gets pruned below -- tasks are scoped by customer_id, not by
+// job, so a job disappearing has no tasks tied to it to take with it
+// (migration 017).
 //
 // Mapping confirmed directly against the live tenant: clients (not jobs)
 // carry the real Partner/Manager assignment -- a client's accountManager
@@ -227,7 +228,15 @@ export async function syncWorkflowFromXpm(): Promise<WorkflowSyncResult> {
 
   // -- Prune stale rows: anything left over from the dummy trial data (no
   // xpm_*_id) or previously synced but no longer in the Partner's current
-  // InProgress book of business. Children before parents to respect FKs. --
+  // InProgress book of business. --
+  //
+  // No companion task cleanup here (there used to be one, deleting tasks by
+  // job_id) -- migration 017 dropped tasks.job_id entirely and moved tasks
+  // to being scoped directly by customer_id instead ("No task field carries
+  // any job-specific meaning"), so a job going stale has no tasks tied to
+  // it to clean up. The leftover delete-by-job_id call just threw ("column
+  // tasks.job_id does not exist") the first time staleJobIds was non-empty
+  // since that migration.
   const keepJobXpmIds = new Set(jobUpserts.map((j) => j.xpm_job_id));
   const { data: existingJobs, error: existingJobsError } = await admin
     .from("jobs")
@@ -240,9 +249,6 @@ export async function syncWorkflowFromXpm(): Promise<WorkflowSyncResult> {
     .map((j) => j.id);
 
   if (staleJobIds.length > 0) {
-    const { error: taskDeleteError } = await admin.from("tasks").delete().in("job_id", staleJobIds);
-    if (taskDeleteError) throw new Error(`Stale task cleanup failed: ${taskDeleteError.message}`);
-
     const { error: jobDeleteError } = await admin.from("jobs").delete().in("id", staleJobIds);
     if (jobDeleteError) throw new Error(`Stale job cleanup failed: ${jobDeleteError.message}`);
   }
