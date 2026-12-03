@@ -6,6 +6,7 @@ import {
   deleteTaskSeries,
   getClientsInScopeForStaff,
   getStaffByEmail,
+  getTaskCustomerId,
   updateTask,
 } from "@/lib/workflow";
 import type { UpdateTaskInput } from "@/types/workflow";
@@ -45,14 +46,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // Partner/Manager client scope -- moving a task to a client outside
     // that scope is effectively the same restriction as create's
     // client-scoping rule, so it's checked the same way rather than
-    // trusting the client.
+    // trusting the client. Only enforced when customerId is actually
+    // changing -- NewTaskModal's form always submits the Client field, so a
+    // plain resave of someone else's-managed client (e.g. completing a task
+    // you're individually assigned on a colleague's client) would otherwise
+    // be rejected as an unauthorized "move" even though nothing is moving.
     if (!isAdmin && staff && body.customerId !== undefined) {
-      const scopedClients = await getClientsInScopeForStaff(staff);
-      if (!scopedClients.some((c) => c.id === body.customerId)) {
-        return NextResponse.json(
-          { error: "You don't have permission to move this task to that client" },
-          { status: 403 }
-        );
+      const currentCustomerId = await getTaskCustomerId(taskId);
+      if (body.customerId !== currentCustomerId) {
+        const scopedClients = await getClientsInScopeForStaff(staff);
+        if (!scopedClients.some((c) => c.id === body.customerId)) {
+          return NextResponse.json(
+            { error: "You don't have permission to move this task to that client" },
+            { status: 403 }
+          );
+        }
       }
     }
 
