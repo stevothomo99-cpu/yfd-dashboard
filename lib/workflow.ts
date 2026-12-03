@@ -623,6 +623,27 @@ export async function getWorkBoardForStaff(staff: WorkflowStaff): Promise<TaskWi
   }
 }
 
+// The task's current customer_id, no permission check -- lets the PATCH
+// route tell a genuine "move to another client" apart from a same-client
+// resave that merely echoes customerId back unchanged. NewTaskModal's form
+// always carries the Client field, so every edit through it -- including
+// just flipping Status to Completed -- sends customerId on every submit,
+// identical to what the task already has. Without this, a staff member who
+// is a task's assignee but not that client's manager (e.g. doing
+// individual tasks on a colleague's client) could open and edit their own
+// assigned task, yet have the save rejected as an unauthorized "move",
+// since the scope check used to fire on customerId merely being present
+// rather than on it actually changing.
+export async function getTaskCustomerId(taskId: string): Promise<string | null> {
+  const admin = getSupabaseAdmin();
+  const { data } = await admin
+    .from("tasks")
+    .select("customer_id")
+    .eq("id", taskId)
+    .maybeSingle<Pick<TaskRow, "customer_id">>();
+  return data?.customer_id ?? null;
+}
+
 // Whether a non-admin staff member may edit/delete taskId -- "theirs"
 // (assigned or temporarily-assigned, same as the My Work board's own-tasks
 // semantics) or anything within their broader Partner/Manager roll-up.
