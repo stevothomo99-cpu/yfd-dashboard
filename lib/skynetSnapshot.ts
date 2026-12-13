@@ -35,8 +35,8 @@ function iso(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Today's date in Brisbane (UTC+10, no DST) -- the cron fires at 20:00 UTC
-// Thursday, which is already Friday in Brisbane.
+// Today's date in Brisbane (UTC+10, no DST) -- the cron fires at 19:00 UTC
+// Sunday, which is already Monday in Brisbane.
 function brisbaneToday(): Date {
   const now = new Date(Date.now() + 10 * 60 * 60 * 1000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -48,8 +48,8 @@ function addDays(d: Date, days: number): Date {
   return out;
 }
 
-// All periods end yesterday (the last complete day) so a Friday-morning run
-// doesn't count a day nobody has logged time for yet.
+// All periods end yesterday (the last complete day) so a Monday-morning run
+// covers the full previous week (Mon-Sun) and doesn't count today.
 function buildWindows(today: Date): PeriodWindow[] {
   const end = addDays(today, -1);
   const monthStart = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
