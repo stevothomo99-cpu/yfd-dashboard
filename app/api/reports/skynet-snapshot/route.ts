@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { runSkynetSnapshot } from "@/lib/skynetSnapshot";
 
 // Vercel Cron only issues GET requests -- see vercel.json for the schedule
-// (Thursday 20:00 UTC = Friday 06:00 AEST, QLD has no DST). Writes the
+// (Sunday 19:00 UTC = Monday 05:00 AEST, QLD has no DST). Writes the
 // weekly SkyNet snapshot (client hours vs fees, staff hours, overdue
-// debtors) to Supabase ahead of SkyNet's Friday report -- see
+// debtors) to Supabase ahead of SkyNet's Monday report -- see
 // lib/skynetSnapshot.ts. Sends nothing.
 //
 // Same fan-out as the timesheet sync (XPM time per staff member) plus three
