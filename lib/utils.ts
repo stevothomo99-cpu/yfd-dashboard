@@ -6,6 +6,28 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// Moved here (from lib/mondayReport.ts, which re-exports both for every
+// existing caller) so lib/workflow.ts can use AEST "today" for recurring
+// task scheduling without importing mondayReport.ts, which itself imports
+// from workflow.ts -- that would be circular.
+//
+// A Vercel Cron function runs in UTC, but "today" needs to be Brisbane's
+// wall clock. QLD does not observe daylight saving, so this is a fixed
+// +10h offset year-round (confirmed against the client names in this
+// codebase, e.g. "IWC Caloundra" / "IWC Brisbane" -- a QLD-based practice).
+const AEST_OFFSET_MS = 10 * 60 * 60 * 1000;
+
+export function aestNow(): Date {
+  return new Date(Date.now() + AEST_OFFSET_MS);
+}
+
+// yyyy-mm-dd for "today" in AEST, read off a UTC-shifted Date so the
+// existing UTC-based date helpers (periodBounds/fyRange/getUTCDay etc.) see
+// the right wall-clock day without needing their own timezone awareness.
+export function aestTodayIso(): string {
+  return aestNow().toISOString().slice(0, 10);
+}
+
 const AUD = new Intl.NumberFormat("en-AU", {
   style: "currency",
   currency: "AUD",

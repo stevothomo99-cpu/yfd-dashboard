@@ -2,8 +2,15 @@ import { getAllTasks, getTasksForStaff, listStaff } from "./workflow";
 import { getSettings } from "./settings";
 import { getXpmTimesheets, isXpmConfigured } from "./xpm";
 import { computeWagesUtilisation, periodBounds, BAS_TYPE_NAME } from "./workOverview";
-import { fyRange, fyYearFor } from "./utils";
+import { fyRange, fyYearFor, aestNow, aestTodayIso } from "./utils";
 import { listOutstandingTodoLines } from "./todos";
+
+// Re-exported so every existing caller (lib/timesheetReminders.ts,
+// lib/dailyDigest.ts, app/api/reports/daily-digest/route.ts, etc.) keeps
+// working unchanged -- the actual definitions now live in lib/utils.ts,
+// since lib/workflow.ts needs them too and importing this file from there
+// would be circular (this file already imports from workflow.ts).
+export { aestNow, aestTodayIso };
 import type { TaskWithDetails, WorkflowStaff } from "@/types/workflow";
 import type { XpmTimesheet } from "@/types/xpm";
 import type { TodoLine } from "./todos";
@@ -22,25 +29,6 @@ import type { TodoLine } from "./todos";
 // about what work has started. Don't conflate the two conventions.
 
 const PAYROLL_TYPE_NAME = "Payroll";
-
-// Both crons run at fixed AEST times (see vercel.json), but a Vercel Cron
-// function itself runs in UTC -- "today"/"this week" must be computed
-// against Brisbane's wall clock, not the server's. QLD does not observe
-// daylight saving, so this is a fixed +10h offset year-round (confirmed
-// against the client names in this codebase, e.g. "IWC Caloundra" / "IWC
-// Brisbane" -- a QLD-based practice).
-const AEST_OFFSET_MS = 10 * 60 * 60 * 1000;
-
-export function aestNow(): Date {
-  return new Date(Date.now() + AEST_OFFSET_MS);
-}
-
-// yyyy-mm-dd for "today" in AEST, read off a UTC-shifted Date so the
-// existing UTC-based date helpers (periodBounds/fyRange/getUTCDay etc.) see
-// the right wall-clock day without needing their own timezone awareness.
-export function aestTodayIso(): string {
-  return aestNow().toISOString().slice(0, 10);
-}
 
 export interface ReportWindow {
   todayIso: string;

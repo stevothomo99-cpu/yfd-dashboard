@@ -2,6 +2,7 @@ import { cache } from "react";
 import { getSupabaseAdmin } from "./supabase";
 import { cacheDelete, cachedEncryptedSWR } from "./cache";
 import { BAS_TYPE_NAME } from "./workOverview";
+import { aestTodayIso } from "./utils";
 import type {
   BasStage,
   BasStageHistoryEntry,
@@ -814,89 +815,125 @@ function advanceDueDate(dueDateIso: string, recurrence: RecurrenceInterval): str
   return d.toISOString().slice(0, 10);
 }
 
-// Completing an occurrence of a recurring task rolls the series forward --
-// due date advanced by the interval, everything else (client/title/
-// assignee/category) copied from the task as it stands right now, so an
-// edit made before completing it carries into the next occurrence. Guarded
-// against double-generation: if the series already has an open member
-// (e.g. someone completed the same occurrence twice, or a sibling was
-// already generated), nothing new is created.
-async function generateNextOccurrence(completed: TaskRow, lookups: Awaited<ReturnType<typeof fetchLookupMaps>>): Promise<void> {
-  if (completed.recurrence === "none") return;
+// Advances a recurring series on the calendar, not on completion -- backs
+// in every occurrence whose period has now begun but doesn't exist yet,
+// regardless of whether earlier occurrences were ever completed. A period
+// "begins" on its start_date if the series carries one (advanced the same
+// way due_date is -- start_date drives My Work's Overdue/Today/This
+// week/This month grouping, startBucketOf in MyWorkPageClient.tsx), or on
+// its due_date as a fallback for a series with no start_date to key off.
+// Loops forward from whichever member has the latest due_date (regardless
+// of whether it's been completed), so a series nobody's touched in months
+// backfills every missed period in one pass -- this is what actually
+// produces "October overdue, November in progress" at the same time for a
+// task nobody's completed, matching the practice's own rule for this
+// section: "this can leave 2,3,4,5 of the same task in Open/Overdue if
+// they haven't been marked as completed."
+//
+// Idempotent either way: a period whose due_date already has a member (an
+// earlier run, the daily cron, or someone else) is never recreated, and
+// the loop still advances past it in case an even later period is also
+// due. Capped at 60 iterations per series as a sanity limit, not an
+// expected case -- a genuine 60-period backlog has bigger problems than
+// this loop. Returns how many occurrences it created, for the cron's own
+// log line (see backfillAllRecurringSeries).
+export async function backfillSeriesOccurrences(members: TaskRow[]): Promise<number> {
+  const recurring = members.filter((m) => m.recurrence !== "none");
+  if (recurring.length === 0) return 0;
 
-  const seriesRootId = seriesRootIdOf(completed);
-  const members = await getSeriesMembers(seriesRootId);
-  const hasOpenMember = members.some((m) => !(lookups.statusesById.get(m.status_id)?.is_complete ?? false));
-  if (hasOpenMember) return;
+  const today = aestTodayIso();
+  const latest = [...recurring].sort((a, b) => (b.due_date ?? b.created_at).localeCompare(a.due_date ?? a.created_at))[0];
+  const seriesRootId = seriesRootIdOf(latest);
+  const existingDueDates = new Set(members.map((m) => m.due_date).filter((d): d is string => d !== null));
 
   const statusId = await defaultOpenStatusId();
   if (!statusId) {
-    console.error("[workflow] generateNextOccurrence: no statuses configured");
-    return;
+    console.error("[workflow] backfillSeriesOccurrences: no statuses configured");
+    return 0;
   }
 
   const admin = getSupabaseAdmin();
-  const { error } = await admin.from("tasks").insert({
-    customer_id: completed.customer_id,
-    title: completed.title,
-    assignee_id: completed.assignee_id,
-    type_id: completed.type_id,
-    recurrence: completed.recurrence,
-    due_date: advanceDueDate(completed.due_date ?? new Date().toISOString().slice(0, 10), completed.recurrence),
-    // Advanced the same way due_date is, when the completed occurrence had
-    // one -- start_date drives My Work's Overdue/Today/This week/This month
-    // grouping (startBucketOf in MyWorkPageClient.tsx), so silently
-    // dropping it on every future occurrence left each one invisible to
-    // that view ("Other" bucket) forever after the first. Null stays null
-    // if there was nothing to advance from (nothing lost either way).
-    start_date: completed.start_date ? advanceDueDate(completed.start_date, completed.recurrence) : null,
-    status_id: statusId,
-    recurrence_parent_id: seriesRootId,
-  });
-  if (error) console.error("[workflow] generateNextOccurrence (insert) failed:", error.message);
+  let cursorDue = latest.due_date ?? today;
+  let cursorStart = latest.start_date;
+  let created = 0;
+
+  for (let i = 0; i < 60; i++) {
+    const nextDue = advanceDueDate(cursorDue, latest.recurrence);
+    const nextStart = cursorStart ? advanceDueDate(cursorStart, latest.recurrence) : null;
+    const triggerDate = nextStart ?? nextDue;
+    if (today < triggerDate) break;
+
+    if (existingDueDates.has(nextDue)) {
+      cursorDue = nextDue;
+      cursorStart = nextStart;
+      continue;
+    }
+
+    const { error } = await admin.from("tasks").insert({
+      customer_id: latest.customer_id,
+      title: latest.title,
+      assignee_id: latest.assignee_id,
+      type_id: latest.type_id,
+      recurrence: latest.recurrence,
+      due_date: nextDue,
+      start_date: nextStart,
+      status_id: statusId,
+      recurrence_parent_id: seriesRootId,
+    });
+    if (error) {
+      console.error("[workflow] backfillSeriesOccurrences (insert) failed:", error.message);
+      break;
+    }
+    existingDueDates.add(nextDue);
+    created++;
+    cursorDue = nextDue;
+    cursorStart = nextStart;
+  }
+  return created;
 }
 
-// The flip side of generateNextOccurrence: reopening an occurrence that had
-// already rolled the series forward leaves its generated successor sitting
-// open alongside it -- a second open member of the same series, always with
-// no start date (every generated occurrence gets one), which is exactly
-// what shows up to staff as an unexplained duplicate recurring task. Only
-// retracted when the successor is still exactly as generateNextOccurrence
-// left it (pristine: expected due date, same assignee/title/type, still on
-// the default open status, start date still null, never itself completed,
-// and created at/after the moment this task was completed) -- if a user has
-// since touched it, it's left alone rather than risking real work.
-async function retractOrphanedSuccessor(
-  reopened: TaskRow,
-  previousCompletedAt: string | null
-): Promise<void> {
-  if (reopened.recurrence === "none" || !previousCompletedAt || !reopened.due_date) return;
-
-  const seriesRootId = seriesRootIdOf(reopened);
-  const members = await getSeriesMembers(seriesRootId);
-  const openStatusId = await defaultOpenStatusId();
-  if (!openStatusId) return;
-
-  const expectedDueDate = advanceDueDate(reopened.due_date, reopened.recurrence);
-
-  const successor = members.find(
-    (m) =>
-      m.id !== reopened.id &&
-      m.recurrence_parent_id === seriesRootId &&
-      m.status_id === openStatusId &&
-      m.start_date === null &&
-      m.completed_at === null &&
-      m.due_date === expectedDueDate &&
-      m.assignee_id === reopened.assignee_id &&
-      m.title === reopened.title &&
-      m.type_id === reopened.type_id &&
-      m.created_at >= previousCompletedAt
-  );
-  if (!successor) return;
-
+// Sweeps every recurring series practice-wide -- the cron entry point (see
+// app/api/reports/recurring-task-backfill/route.ts). This is the
+// authoritative pass: it's what actually produces the next occurrence for
+// a series nobody has touched recently. updateTask's own call to
+// backfillSeriesOccurrences is just a UX nicety on top of this, so a save
+// doesn't have to wait for tomorrow's cron if the period's already begun.
+//
+// Excludes archived clients -- completeOpenTasksForCustomer already force-
+// completes everything open on archive specifically so a recurring task
+// doesn't spawn its next occurrence (see that function's comment); this
+// cron running daily thereafter would otherwise undo that by backfilling
+// fresh occurrences against a client nobody's meant to be working any more.
+export async function backfillAllRecurringSeries(): Promise<{ seriesChecked: number; occurrencesCreated: number }> {
   const admin = getSupabaseAdmin();
-  const { error } = await admin.from("tasks").delete().eq("id", successor.id);
-  if (error) console.error("[workflow] retractOrphanedSuccessor failed:", error.message);
+  const [{ data, error }, { data: archivedCustomers, error: archivedError }] = await Promise.all([
+    admin.from("tasks").select("*").neq("recurrence", "none").returns<TaskRow[]>(),
+    admin.from("customers").select("id").eq("archived", true).returns<{ id: string }[]>(),
+  ]);
+  if (error) {
+    console.error("[workflow] backfillAllRecurringSeries failed:", error.message);
+    return { seriesChecked: 0, occurrencesCreated: 0 };
+  }
+  if (archivedError) {
+    console.error("[workflow] backfillAllRecurringSeries (archived customers) failed:", archivedError.message);
+    return { seriesChecked: 0, occurrencesCreated: 0 };
+  }
+  const archivedCustomerIds = new Set((archivedCustomers ?? []).map((c) => c.id));
+
+  const bySeriesRoot = new Map<string, TaskRow[]>();
+  for (const row of data ?? []) {
+    if (archivedCustomerIds.has(row.customer_id)) continue;
+    const rootId = seriesRootIdOf(row);
+    const group = bySeriesRoot.get(rootId);
+    if (group) group.push(row);
+    else bySeriesRoot.set(rootId, [row]);
+  }
+
+  let occurrencesCreated = 0;
+  for (const members of bySeriesRoot.values()) {
+    occurrencesCreated += await backfillSeriesOccurrences(members);
+  }
+  return { seriesChecked: bySeriesRoot.size, occurrencesCreated };
 }
 
 // Edits an existing task -- only fields present on patch are touched (see
@@ -910,8 +947,11 @@ async function retractOrphanedSuccessor(
 //    that's what "linked" means. Attempted unconditionally when a shared
 //    field changes; if this task has no siblings the update just matches
 //    zero rows.
-//  - Marking an occurrence complete rolls the series forward -- see
-//    generateNextOccurrence.
+//  - Saving a recurring task re-checks the calendar -- see
+//    backfillSeriesOccurrences. Not gated on this save being a completion:
+//    generation is purely time-driven now, and the check is idempotent, so
+//    it's safe (and cheap -- usually a single no-op comparison) on every
+//    save to a recurring task.
 //  - Landing on a complete status stamps completed_at/completed_by_staff_id
 //    (a small audit note, not a full history log); moving off one clears
 //    both, since they describe current state, not "was ever completed."
@@ -925,20 +965,6 @@ export async function updateTask(
 ): Promise<TaskWithDetails | null> {
   const admin = getSupabaseAdmin();
   const lookups = await fetchLookupMaps();
-
-  // Needed before the update below overwrites it -- to tell a genuine
-  // transition (into or out of complete) apart from a resave that leaves
-  // the task's complete-ness unchanged. Fetched unconditionally, not just
-  // when patch.statusId is present: a patch that only touches e.g. typeId
-  // still needs the correct "was this already complete" answer, since
-  // data.status_id below is otherwise whatever it already was.
-  const { data: existing } = await admin
-    .from("tasks")
-    .select("status_id, completed_at")
-    .eq("id", taskId)
-    .maybeSingle<{ status_id: string; completed_at: string | null }>();
-  const previousStatusWasComplete = existing ? (lookups.statusesById.get(existing.status_id)?.is_complete ?? false) : false;
-  const previousCompletedAt = existing?.completed_at ?? null;
 
   const update: Record<string, unknown> = {};
   if (patch.customerId !== undefined) update.customer_id = patch.customerId;
@@ -986,20 +1012,11 @@ export async function updateTask(
     }
   }
 
-  // Only a genuine transition rolls the series forward or retracts a
-  // successor -- a resave that leaves the task's complete-ness unchanged
-  // (e.g. fixing a typo on an already-completed occurrence) must not
-  // re-trigger generateNextOccurrence. Previously this checked only
-  // "is it complete now", which fired on every single resave of an
-  // already-complete task -- harmless for a properly linked series (its
-  // already-open successor makes generateNextOccurrence's own guard bail),
-  // but for a task whose history had fragmented into unlinked one-off rows
-  // (no successor to find), every such resave spawned yet another one.
-  const isCompleteNow = lookups.statusesById.get(data.status_id)?.is_complete ?? false;
-  if (isCompleteNow && !previousStatusWasComplete) {
-    await generateNextOccurrence(data, lookups);
-  } else if (!isCompleteNow && previousStatusWasComplete) {
-    await retractOrphanedSuccessor(data, previousCompletedAt);
+  // Fetched fresh rather than reusing the propagation fetch above, so a
+  // shared-field edit just propagated above is reflected in whatever gets
+  // copied onto any newly backfilled occurrence.
+  if (data.recurrence !== "none") {
+    await backfillSeriesOccurrences(await getSeriesMembers(seriesRootIdOf(data)));
   }
 
   return hydrateTask(data, lookups);
@@ -1717,8 +1734,10 @@ async function defaultCompleteStatusId(): Promise<string | null> {
 // progress tallies and the dashboard/daily-digest/BAS pipeline even though
 // nobody's meant to be working the client any more. Bulk-completes every
 // not-already-complete task directly (status + completion stamp only) --
-// deliberately NOT going through updateTask/generateNextOccurrence, since a
-// recurring task being archived away must not spawn its next occurrence.
+// deliberately NOT going through updateTask/backfillSeriesOccurrences, since a
+// recurring task being archived away must not spawn its next occurrence --
+// backfillAllRecurringSeries's daily cron also excludes archived clients, so
+// this isn't just a one-time skip; see that function's comment.
 // actorStaffId is null for the automated XPM-resync path (see xpmSync.ts);
 // the manual archive button passes the admin's own staff id when it has one.
 export async function completeOpenTasksForCustomer(
