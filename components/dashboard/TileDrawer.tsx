@@ -174,10 +174,11 @@ export default function TileDrawer({
     overdue: { col: "due", dir: 1 },
     progress: { col: "due", dir: 1 },
   });
-  // Read-only drill-down for the Overdue/In progress tables -- deliberately
-  // NOT the full NewTaskModal editor: a set task's title/type/due date
-  // shouldn't be changed from a quick table click, only its completion
-  // state (see the "Mark complete" button below).
+  // Quick drill-down for the Overdue/In progress tables -- a glance at
+  // Type/Due date/Assignee plus the one-click "Mark complete" action, so
+  // completing something doesn't require opening the full editor. Its own
+  // "Edit" button hands off to the same full NewTaskModal editor Completed
+  // rows already use (see editingTask below) for anything beyond that.
   const [viewingTask, setViewingTask] = useState<TaskWithDetails | null>(null);
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const completedStatusId = useMemo(() => statuses.find((s) => s.isComplete)?.id ?? null, [statuses]);
@@ -877,6 +878,10 @@ export default function TileDrawer({
           onClose={() => setViewingTask(null)}
           onComplete={() => completeTask(viewingTask.id)}
           completing={completingTaskId === viewingTask.id}
+          onEdit={() => {
+            setEditingTask(viewingTask);
+            setViewingTask(null);
+          }}
         />
       ) : null}
 
@@ -1115,11 +1120,13 @@ function TaskDetailModal({
   onClose,
   onComplete,
   completing,
+  onEdit,
 }: {
   task: TaskWithDetails;
   onClose: () => void;
   onComplete: () => void;
   completing: boolean;
+  onEdit: () => void;
 }) {
   return (
     <div
@@ -1144,6 +1151,9 @@ function TaskDetailModal({
         <div style={{ display: "flex", gap: "8px", marginTop: "18px" }}>
           <button type="button" disabled={completing} onClick={onComplete} style={completeButtonStyle}>
             {completing ? "Marking complete…" : "Mark complete"}
+          </button>
+          <button type="button" onClick={onEdit} style={{ ...ghostButtonStyle, borderRadius: "8px" }}>
+            Edit
           </button>
           <button type="button" onClick={onClose} style={{ ...ghostButtonStyle, borderRadius: "8px" }}>
             Cancel

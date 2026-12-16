@@ -30,6 +30,10 @@
       "schedule": "0 20 * * *"
     },
     {
+      "path": "/api/reports/recurring-task-backfill",
+      "schedule": "0 19 * * *"
+    },
+    {
       "path": "/api/reports/skynet-snapshot",
       "schedule": "0 20 * * 4"
     }
