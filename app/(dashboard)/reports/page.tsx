@@ -12,6 +12,12 @@ const REPORTS = [
     description:
       "Hours logged vs. hours budgeted, average monthly cost, and average hour cost vs. income, per client.",
   },
+  {
+    href: "/reports/bank-reconciliation",
+    title: "Bank Reconciliation Status",
+    description:
+      "Unreconciled bank statement lines per client Xero organisation, collected weekly by Sarah Connor.",
+  },
 ];
 
 export default function ReportsPage() {
