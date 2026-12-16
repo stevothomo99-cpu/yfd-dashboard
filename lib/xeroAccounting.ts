@@ -329,3 +329,65 @@ export async function fetchTotalRevenue(fromIso: string, toIso: string): Promise
   const rows = await fetchAllInvoicesInRange(fromIso, toIso);
   return rows.reduce((sum, inv) => sum + (inv.SubTotal ?? 0), 0);
 }
+
+interface XeroOutstandingInvoiceRow {
+  InvoiceID?: string;
+  InvoiceNumber?: string;
+  Contact?: XeroInvoiceContact;
+  Date?: string;
+  DueDate?: string;
+  Total?: number;
+  AmountDue?: number;
+}
+
+export interface XeroOverdueInvoice {
+  invoiceId: string;
+  invoiceNumber: string | null;
+  contactName: string;
+  invoiceDate: string | null;
+  dueDate: string | null;
+  total: number;
+  amountDue: number;
+  daysOverdue: number;
+}
+
+// YFD's own overdue debtors: sales (ACCREC) invoices still AUTHORISED (i.e.
+// approved and not fully paid) with a due date before `asOfIso`. Feeds the
+// SkyNet weekly snapshot. Same paging approach as fetchAllInvoicesInRange.
+export async function fetchOverdueReceivables(asOfIso: string): Promise<XeroOverdueInvoice[]> {
+  if (!isXeroAccountingConfigured()) throw new XeroAccountingNotConfiguredError();
+
+  const [y, m, d] = asOfIso.split("-").map(Number);
+  const where = `Type=="ACCREC"&&Status=="AUTHORISED"&&AmountDue>0&&DueDate<DateTime(${y},${m},${d})`;
+
+  const rows: XeroOutstandingInvoiceRow[] = [];
+  for (let page = 1; page <= INVOICE_FETCH_PAGE_CAP; page++) {
+    const res = await xeroAccountingFetch<{ Invoices?: XeroOutstandingInvoiceRow[] }>(
+      `/Invoices?where=${encodeURIComponent(where)}&page=${page}`,
+    );
+    const pageRows = res.Invoices ?? [];
+    if (pageRows.length === 0) break;
+    rows.push(...pageRows);
+  }
+
+  const asOf = new Date(asOfIso + "T00:00:00Z").getTime();
+  return rows
+    .filter((r) => r.InvoiceID)
+    .map((r) => {
+      const dueDate = r.DueDate ? parseXeroDate(r.DueDate) : null;
+      const daysOverdue = dueDate
+        ? Math.max(0, Math.round((asOf - new Date(dueDate + "T00:00:00Z").getTime()) / 86_400_000))
+        : 0;
+      return {
+        invoiceId: r.InvoiceID as string,
+        invoiceNumber: r.InvoiceNumber ?? null,
+        contactName: r.Contact?.Name ?? "Unknown contact",
+        invoiceDate: r.Date ? parseXeroDate(r.Date) : null,
+        dueDate,
+        total: r.Total ?? 0,
+        amountDue: r.AmountDue ?? 0,
+        daysOverdue,
+      };
+    })
+    .sort((a, b) => b.daysOverdue - a.daysOverdue);
+}
