@@ -452,11 +452,26 @@ export default function NewTaskModal({ onClose, onCreated, clients, staff, statu
           <Field label="Assignee">
             <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={inputStyle}>
               <option value="">Unassigned</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+              {staff
+                .filter((s) => !s.isAgent)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              {/* Agents in their own group, labelled -- a native <option>
+                  can't carry the styled AI badge used elsewhere. */}
+              {staff.some((s) => s.isAgent) ? (
+                <optgroup label="AI agents">
+                  {staff
+                    .filter((s) => s.isAgent)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} (AI)
+                      </option>
+                    ))}
+                </optgroup>
+              ) : null}
             </select>
           </Field>
 

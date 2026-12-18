@@ -149,7 +149,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (stage === "waiting_on_customer" && updated.assigneeId) {
     const allStaff = await listStaff();
     const assignee = allStaff.find((s) => s.id === updated.assigneeId);
-    if (!assignee?.email) {
+    if (assignee?.isAgent) {
+      console.log(`[bas-stage] Assignee of "${updated.title}" is an AI agent -- no email sent`);
+    } else if (!assignee?.email) {
       console.log(`[bas-stage] No email on file for assignee of "${updated.title}" -- skipping notification`);
     } else if (!isResendConfigured()) {
       console.log(

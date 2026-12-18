@@ -8,6 +8,7 @@ import NewTaskModal from "@/components/dashboard/NewTaskModal";
 import DeleteTaskDialog from "@/components/dashboard/DeleteTaskDialog";
 import MoveTaskModal from "@/components/dashboard/MoveTaskModal";
 import CombineTaskModal from "@/components/dashboard/CombineTaskModal";
+import AiBadge from "@/components/dashboard/AiBadge";
 import { formatDate } from "@/lib/utils";
 import type {
   TaskWithDetails,
@@ -479,7 +480,7 @@ export default function MyWorkPageClient({
           <select value={staffId} onChange={(e) => handleStaffChange(e.target.value)} style={selectStyle}>
             {allStaff.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} ({s.role})
+                {s.name} ({s.isAgent ? "AI agent" : s.role})
               </option>
             ))}
           </select>
@@ -811,9 +812,19 @@ function renderCell(
         />
       );
     case "ownerName":
-      return ownerName(t);
+      return (
+        <>
+          {ownerName(t)}
+          {t.assigneeIsAgent ? <AiBadge /> : null}
+        </>
+      );
     case "assignedToName":
-      return assignedToName(t);
+      return (
+        <>
+          {assignedToName(t)}
+          {(t.tempAssigneeName ? t.tempAssigneeIsAgent : t.assigneeIsAgent) ? <AiBadge /> : null}
+        </>
+      );
     case "startDate":
       return formatDate(t.startDate);
     case "dueDate":

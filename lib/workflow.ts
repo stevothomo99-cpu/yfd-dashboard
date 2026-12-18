@@ -38,6 +38,7 @@ interface StaffRow {
   email: string;
   role: StaffRole;
   included: boolean;
+  is_agent: boolean;
 }
 
 interface CustomerRow {
@@ -117,7 +118,15 @@ function mapStaff(row: StaffRow): WorkflowStaff {
     name: row.name,
     email: row.email,
     role: row.role,
-    included: row.included,
+    // The one place agents are carved out of reporting: every report, email
+    // recipient list and utilisation figure already filters on `included`,
+    // so an agent reads as excluded everywhere without each call site having
+    // to know agents exist. Settings can't switch one back on either
+    // (setStaffIncluded refuses agents).
+    // `=== true`: a staff list cached before migration 034 has no is_agent
+    // field at all, which must read as "not an agent".
+    included: row.included && row.is_agent !== true,
+    isAgent: row.is_agent === true,
   };
 }
 
@@ -151,7 +160,7 @@ export const getStaffByEmail = cache(async function getStaffByEmail(
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included")
+    .select("id, xpm_staff_id, name, email, role, included, is_agent")
     .ilike("email", email)
     .maybeSingle<StaffRow>();
 
@@ -166,7 +175,7 @@ export const getStaffById = cache(async function getStaffById(id: string): Promi
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included")
+    .select("id, xpm_staff_id, name, email, role, included, is_agent")
     .eq("id", id)
     .maybeSingle<StaffRow>();
 
@@ -196,7 +205,7 @@ async function fetchAllStaffRows(): Promise<StaffRow[]> {
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included")
+    .select("id, xpm_staff_id, name, email, role, included, is_agent")
     .order("name")
     .returns<StaffRow[]>();
   if (error) {
@@ -283,7 +292,9 @@ export async function getPartners(): Promise<WorkflowStaff[]> {
 // ever reached the legacy Karbon pages.
 export async function setStaffIncluded(staffId: string, included: boolean): Promise<void> {
   const admin = getSupabaseAdmin();
-  const { error } = await admin.from("staff").update({ included }).eq("id", staffId);
+  // Agents are never part of reporting; refuse rather than store a value
+  // mapStaff would ignore anyway.
+  const { error } = await admin.from("staff").update({ included }).eq("id", staffId).eq("is_agent", false);
   if (error) throw new Error(`Failed to update staff: ${error.message}`);
   await invalidateWorkflowReferenceCache();
 }
@@ -529,6 +540,8 @@ function hydrateTask(
     typeColor: type?.color ?? null,
     assigneeName: assignee?.name ?? null,
     tempAssigneeName: tempAssignee?.name ?? null,
+    assigneeIsAgent: assignee?.is_agent === true,
+    tempAssigneeIsAgent: tempAssignee?.is_agent === true,
     isTemporarilyReassigned: Boolean(row.temp_assignee_id && row.temp_assignee_id !== row.assignee_id),
     isOverdue,
     karbonClientName: row.karbon_client_name,
