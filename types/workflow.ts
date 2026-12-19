@@ -24,6 +24,9 @@ export interface WorkflowStaff {
   // counted in timesheets/utilisation/leaderboard, never emailed, never
   // touched by the XPM sync.
   isAgent: boolean;
+  // Agent avatar (agents.avatar_url, a site path such as
+  // /agents/sarah-connor.png). Null for people and for agents without one.
+  avatarUrl: string | null;
 }
 
 export interface WorkflowCustomer {
@@ -142,6 +145,8 @@ export interface TaskWithDetails extends WorkflowTask {
   // for the "AI" badge.
   assigneeIsAgent: boolean;
   tempAssigneeIsAgent: boolean;
+  assigneeAvatarUrl: string | null;
+  tempAssigneeAvatarUrl: string | null;
   // true when temp_assignee_id is set and differs from assignee_id -- the
   // task is currently on someone else's plate but still belongs to
   // assigneeId's board.

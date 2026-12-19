@@ -472,7 +472,9 @@ function TaskCard({
             Due {formatDate(task.dueDate)}
           </div>
           <div style={{ fontSize: "10.5px", color: "#888780", marginTop: "1px" }}>{assignedToName(task)}
-            {(task.tempAssigneeName ? task.tempAssigneeIsAgent : task.assigneeIsAgent) ? <AiBadge /> : null}
+            {(task.tempAssigneeName ? task.tempAssigneeIsAgent : task.assigneeIsAgent) ? (
+              <AiBadge avatarUrl={task.tempAssigneeName ? task.tempAssigneeAvatarUrl : task.assigneeAvatarUrl} />
+            ) : null}
           </div>
         </div>
 

@@ -39,6 +39,20 @@ interface StaffRow {
   role: StaffRole;
   included: boolean;
   is_agent: boolean;
+  // Embedded agents row (one-to-one on agents.staff_id). PostgREST returns
+  // an object for a one-to-one embed; tolerate an array too, and absence
+  // (a staff list cached before this field was selected).
+  agents?: { avatar_url: string | null } | { avatar_url: string | null }[] | null;
+}
+
+// Every staff select goes through this, so the agent avatar comes along
+// wherever a staff row is read.
+const STAFF_COLUMNS = "id, xpm_staff_id, name, email, role, included, is_agent, agents(avatar_url)";
+
+function agentAvatarUrl(row: StaffRow | undefined): string | null {
+  if (!row || row.is_agent !== true || !row.agents) return null;
+  const agent = Array.isArray(row.agents) ? row.agents[0] : row.agents;
+  return agent?.avatar_url ?? null;
 }
 
 interface CustomerRow {
@@ -127,6 +141,7 @@ function mapStaff(row: StaffRow): WorkflowStaff {
     // field at all, which must read as "not an agent".
     included: row.included && row.is_agent !== true,
     isAgent: row.is_agent === true,
+    avatarUrl: agentAvatarUrl(row),
   };
 }
 
@@ -160,7 +175,7 @@ export const getStaffByEmail = cache(async function getStaffByEmail(
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included, is_agent")
+    .select(STAFF_COLUMNS)
     .ilike("email", email)
     .maybeSingle<StaffRow>();
 
@@ -175,7 +190,7 @@ export const getStaffById = cache(async function getStaffById(id: string): Promi
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included, is_agent")
+    .select(STAFF_COLUMNS)
     .eq("id", id)
     .maybeSingle<StaffRow>();
 
@@ -205,7 +220,7 @@ async function fetchAllStaffRows(): Promise<StaffRow[]> {
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("staff")
-    .select("id, xpm_staff_id, name, email, role, included, is_agent")
+    .select(STAFF_COLUMNS)
     .order("name")
     .returns<StaffRow[]>();
   if (error) {
@@ -542,6 +557,8 @@ function hydrateTask(
     tempAssigneeName: tempAssignee?.name ?? null,
     assigneeIsAgent: assignee?.is_agent === true,
     tempAssigneeIsAgent: tempAssignee?.is_agent === true,
+    assigneeAvatarUrl: agentAvatarUrl(assignee),
+    tempAssigneeAvatarUrl: agentAvatarUrl(tempAssignee),
     isTemporarilyReassigned: Boolean(row.temp_assignee_id && row.temp_assignee_id !== row.assignee_id),
     isOverdue,
     karbonClientName: row.karbon_client_name,

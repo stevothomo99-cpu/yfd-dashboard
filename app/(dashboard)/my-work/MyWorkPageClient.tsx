@@ -815,14 +815,16 @@ function renderCell(
       return (
         <>
           {ownerName(t)}
-          {t.assigneeIsAgent ? <AiBadge /> : null}
+          {t.assigneeIsAgent ? <AiBadge avatarUrl={t.assigneeAvatarUrl} /> : null}
         </>
       );
     case "assignedToName":
       return (
         <>
           {assignedToName(t)}
-          {(t.tempAssigneeName ? t.tempAssigneeIsAgent : t.assigneeIsAgent) ? <AiBadge /> : null}
+          {(t.tempAssigneeName ? t.tempAssigneeIsAgent : t.assigneeIsAgent) ? (
+            <AiBadge avatarUrl={t.tempAssigneeName ? t.tempAssigneeAvatarUrl : t.assigneeAvatarUrl} />
+          ) : null}
         </>
       );
     case "startDate":
