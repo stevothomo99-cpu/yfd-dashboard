@@ -345,6 +345,22 @@ Everything in §6.4/§6.8/§6.10/§6.9 emails the practice's own team (staff or 
 Picking this back up: resolve (1)-(2) as real decisions (not code) first, then a migration, then wire `NewTaskModal`'s already-drafted UI to real fields, then a cron (or per-task scheduling mechanism) that actually sends `renderBasWorkflowClientEmail` with real task/client data instead of the sample in `lib/notificationRegistry.ts`.
 
 ---
+## 6.12 AI agent users — migration 034, `components/dashboard/AiBadge.tsx`
+
+Phase 1 of the agent build (Claude Doc "YFD Portal agent users: Sarah Connor build scope"). An AI agent is a **`staff` row with `is_agent = true`**, so tasks can be assigned to it exactly like a person; agent settings (prompt, model, allowed tools, kill switch, limits) live in `agents`, one row per agent. Sarah Connor is seeded **disabled** — nothing dispatches work to an agent yet (that's Phase 3).
+
+**The flag is the one switch everything else keys off:**
+- **XPM sync never touches agents** (`lib/xpmSync.ts`). The stale-staff prune deletes every row with no `xpm_staff_id` and unassigns its tasks; agents are filtered out of that query, and a check constraint (`staff_agent_has_no_xpm_id`) stops an agent ever carrying an XPM id.
+- **Agents are never `included`** — enforced centrally in `mapStaff()` (`included && !is_agent`) rather than at each call site, so timesheets, utilisation, `/team`, `/clients`, Revenue by Client, SkyNet snapshots and every staff/Partner email drop them automatically. `setStaffIncluded` refuses agents.
+- **Explicit exclusions where `included` isn't the filter**: Settings' Included staff roster and its "XPM staff with no login" warning, the Notifications recipients list, and the BAS Waiting-on-Customer email to the assignee.
+- **Avatars** (migration 035): images live in the app at `public/agents/<name>.png`, one per planned agent; `agents.avatar_url` holds the site path. Every staff select embeds `agents(avatar_url)` (`STAFF_COLUMNS` in `lib/workflow.ts`), surfacing as `WorkflowStaff.avatarUrl` and `TaskWithDetails.assigneeAvatarUrl`/`tempAssigneeAvatarUrl`; `AiBadge` shows it as a small round image before the pill. Only Sarah has a row so far, so only hers is wired.
+- **Shown, with an "AI" badge**: My Work's Owner/Assigned-to columns, BAS Status cards, the New Task assignee picker (an "AI agents" group), and the admin staff switcher on My Work (so an admin can open an agent's board).
+- **To-dos can be assigned to an agent**: the To-Do "Assign to" picker has the same "AI agents" group. `notifyTodoAssigned`/`notifyTodoResolved` (`lib/todos.ts`) skip agents, since they have no inbox; admins still see the to-do because they see every to-do.
+- An agent has no login. Its email uses the reserved `.invalid` TLD (`sarah.connor@agents.invalid`) so it can never match a login or receive mail.
+
+**Code depends on the column**: every staff query selects `is_agent`, so **034 must be applied before this code reaches production** — otherwise staff lookups fail.
+
+---
 ## 7. Auth
 
 Single NextAuth `Credentials` provider (`auth.ts`), entirely backed by the `dashboard_users` table — **there is no separate CEO env-var login anymore** (that was v2.0; removed in favour of dashboard_users covering everyone, including the CEO).
@@ -413,7 +429,7 @@ All live in Vercel → Project Settings → Environment Variables. Redeploy requ
 - **A background coding agent without `isolation: "worktree"` shares the same working directory and git checkout as whatever dispatched it.** One agent asked to "search every branch" for context ran `git checkout`/`reset`-style exploration that silently moved the shared branch pointer backward mid-session — later work looked like it had vanished (files/functions "didn't exist") when actually the working copy had just been rolled back under everything else. Nothing on `origin` was ever touched or lost; `git reset --hard origin/main` recovered it instantly once noticed. **Any agent task that might explore or compare branches should run in an isolated worktree**, not the main checkout.
 - **This session's container appeared to occasionally restore local git state to an earlier point between turns** (a `git reset --hard origin/main` done in one turn wasn't still in effect at the start of a later turn — a previously-discarded duplicate commit reappeared as "unpushed"). Always re-check `git log`/`git status` against `origin` before pushing or trusting "already handled" state carried over from earlier in a long session — don't assume a prior turn's cleanup is still standing.
 - **This repo's PR convention is squash-merge**, which means the feature branch's own commit history diverges from `main`'s the moment a PR lands (the branch still has the pre-squash commits; `main` has one squashed commit covering the same net change). A plain `git rebase origin/main` on the feature branch replays that entire pre-squash history against a base that already contains its squashed equivalent and reliably conflicts. **Fix**: identify exactly which commits on the branch are NOT yet in `main` (`git log --oneline <last-known-merged-sha>..HEAD`), then `git checkout -B <branch> origin/main && git cherry-pick <those-shas>` — rebuilds the branch from a clean base plus only the genuinely new work, and cherry-picks onto identical content apply cleanly.
-- **Migration numbering is up to `025` as of v5.2** (`025_bas_stage_history_rls.sql`) — check `migrations/` for the actual latest before adding a new one; this file will lag reality.
+- **Migration numbering is up to `035` as of the agent-users work (§6.12)** (`035_agent_avatars.sql`) — check `migrations/` for the actual latest before adding a new one; this file will lag reality.
 - **`bas_stage_history` (migration 023) was created without RLS enabled** — an oversight, since every other business table (`003_workflow_schema.sql`) does enable it, with no policies (a deny-all for the anon/authenticated roles, since the app only ever reads/writes through the service-role key). Fixed in `025_bas_stage_history_rls.sql`. Worth double-checking any *future* new table migration includes the `ENABLE ROW LEVEL SECURITY` line — nothing currently enforces it.
 
 ---

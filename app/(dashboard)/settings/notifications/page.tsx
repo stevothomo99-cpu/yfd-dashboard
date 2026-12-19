@@ -23,7 +23,9 @@ export default async function NotificationsSettingsPage() {
     );
   }
 
-  const staff = (await listStaff()).map((s) => ({ id: s.id, name: s.name, role: s.role }));
+  // Agents never receive email (they're never `included`), so they're not
+  // shown as possible recipients either.
+  const staff = (await listStaff()).filter((s) => !s.isAgent).map((s) => ({ id: s.id, name: s.name, role: s.role }));
 
   // Only what the client component actually needs -- the render functions
   // themselves (and the live data they touch) stay server-side.

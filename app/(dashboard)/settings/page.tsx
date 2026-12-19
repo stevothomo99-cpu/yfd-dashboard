@@ -87,7 +87,8 @@ export default async function SettingsPage() {
 
   const matchedStaffIds = new Set(entries.map((e) => e.staffId).filter(Boolean));
   const unmatchedStaffNames = staff
-    .filter((s) => !matchedStaffIds.has(s.id))
+    // Agents never have a login by design, so they aren't "missing" one.
+    .filter((s) => !matchedStaffIds.has(s.id) && !s.isAgent)
     .map((s) => s.name)
     .sort((a, b) => a.localeCompare(b));
 

@@ -43,7 +43,9 @@ export default async function MyWorkPage() {
   // Filtered by the Settings → Included staff toggle, unlike `staffForForm`
   // below: someone excluded from reporting can still be *assigned* work, so
   // the "+ New Task" assignee picker deliberately keeps everyone.
-  const allStaff = isAdmin ? staffForForm.filter((s) => s.included) : [];
+  // Agents are never `included`, but are added back here so an admin can
+  // open an agent's board and see what it's holding.
+  const allStaff = isAdmin ? staffForForm.filter((s) => s.included || s.isAgent) : [];
   const activeStaff = sessionStaff ?? (isAdmin ? allStaff[0] ?? null : null);
   const tasks = activeStaff ? await getWorkBoardForStaff(activeStaff) : [];
 

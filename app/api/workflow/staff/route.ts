@@ -17,7 +17,8 @@ export async function GET() {
   const denied = await requireAdmin();
   if (denied) return denied;
 
-  const staff = await listStaff();
+  // The Included staff roster: agents have no reporting toggle to show.
+  const staff = (await listStaff()).filter((s) => !s.isAgent);
   return NextResponse.json({
     staff: staff.map((s) => ({
       id: s.id,

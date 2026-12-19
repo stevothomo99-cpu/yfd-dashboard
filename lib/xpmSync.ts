@@ -280,9 +280,14 @@ export async function syncWorkflowFromXpm(): Promise<WorkflowSyncResult> {
   }
 
   const keepStaffXpmIds = new Set(staffUpserts.map((s) => s.xpm_staff_id));
+  // Agents (staff.is_agent, migration 034) are never XPM staff, so they'd
+  // all look stale below -- and deleting one would also unassign every task
+  // it holds. Filtered out in the query itself so an agent can never become
+  // a deletion candidate, whatever the filter below does.
   const { data: existingStaff, error: existingStaffError } = await admin
     .from("staff")
     .select("id, xpm_staff_id")
+    .eq("is_agent", false)
     .returns<IdXpmIdRow[]>();
   if (existingStaffError) throw new Error(`Staff lookup failed: ${existingStaffError.message}`);
 

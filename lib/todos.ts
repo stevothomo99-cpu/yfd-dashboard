@@ -59,7 +59,9 @@ const TODO_SELECT =
 // that triggered it.
 async function notifyTodoAssigned(todo: TodoItem, assignedByStaffId: string | null): Promise<void> {
   const owner = await getStaffById(todo.ownerStaffId);
-  if (!owner) return;
+  // An AI agent (migration 034) has no inbox -- its address is a reserved
+  // .invalid one. The to-do still lands on it, just without an email.
+  if (!owner || owner.isAgent) return;
   const assignedBy = assignedByStaffId ? await getStaffById(assignedByStaffId) : null;
 
   await sendEmail({
@@ -89,7 +91,7 @@ async function notifyTodoResolved(
   outcome: "done" | "discarded",
 ): Promise<void> {
   const assignedBy = await getStaffById(assignedByStaffId);
-  if (!assignedBy) return;
+  if (!assignedBy || assignedBy.isAgent) return;
   const owner = await getStaffById(ownerStaffId);
   const ownerName = owner?.name ?? "Someone";
 

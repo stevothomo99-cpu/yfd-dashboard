@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AiBadge from "@/components/dashboard/AiBadge";
 import { useRouter } from "next/navigation";
 import PageHeader from "@/components/dashboard/PageHeader";
 import NewTaskModal from "@/components/dashboard/NewTaskModal";
@@ -470,7 +471,11 @@ function TaskCard({
           <div style={{ fontSize: "10.5px", fontWeight: 600, color: dueColor, marginTop: "3px" }}>
             Due {formatDate(task.dueDate)}
           </div>
-          <div style={{ fontSize: "10.5px", color: "#888780", marginTop: "1px" }}>{assignedToName(task)}</div>
+          <div style={{ fontSize: "10.5px", color: "#888780", marginTop: "1px" }}>{assignedToName(task)}
+            {(task.tempAssigneeName ? task.tempAssigneeIsAgent : task.assigneeIsAgent) ? (
+              <AiBadge avatarUrl={task.tempAssigneeName ? task.tempAssigneeAvatarUrl : task.assigneeAvatarUrl} />
+            ) : null}
+          </div>
         </div>
 
         {/* stopPropagation everywhere in this cluster -- these are actions

@@ -17,7 +17,16 @@ export interface WorkflowStaff {
   name: string;
   email: string;
   role: StaffRole;
+  // Reporting inclusion (Settings -> Included staff). Always false for an
+  // agent -- see isAgent.
   included: boolean;
+  // An AI agent user (migration 034). Assignable like anyone else, but never
+  // counted in timesheets/utilisation/leaderboard, never emailed, never
+  // touched by the XPM sync.
+  isAgent: boolean;
+  // Agent avatar (agents.avatar_url, a site path such as
+  // /agents/sarah-connor.png). Null for people and for agents without one.
+  avatarUrl: string | null;
 }
 
 export interface WorkflowCustomer {
@@ -132,6 +141,12 @@ export interface TaskWithDetails extends WorkflowTask {
   typeColor: string | null;
   assigneeName: string | null;
   tempAssigneeName: string | null;
+  // Whether the owner / current temp assignee is an AI agent (migration 034),
+  // for the "AI" badge.
+  assigneeIsAgent: boolean;
+  tempAssigneeIsAgent: boolean;
+  assigneeAvatarUrl: string | null;
+  tempAssigneeAvatarUrl: string | null;
   // true when temp_assignee_id is set and differs from assignee_id -- the
   // task is currently on someone else's plate but still belongs to
   // assigneeId's board.
