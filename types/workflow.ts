@@ -27,6 +27,9 @@ export interface WorkflowStaff {
   // Agent avatar (agents.avatar_url, a site path such as
   // /agents/sarah-connor.png). Null for people and for agents without one.
   avatarUrl: string | null;
+  // Short "main skill" label (agents.main_skill) shown beside the agent's
+  // name in assignee dropdowns only. Null for people / when unset.
+  mainSkill: string | null;
 }
 
 export interface WorkflowCustomer {

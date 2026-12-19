@@ -14,6 +14,7 @@ interface StaffOption {
   id: string;
   name: string;
   isAgent?: boolean;
+  mainSkill?: string | null;
 }
 
 interface TodoSectionProps {
