@@ -13,6 +13,7 @@ interface ClientOption {
 interface StaffOption {
   id: string;
   name: string;
+  isAgent?: boolean;
 }
 
 interface PopulateTodoModalProps {
@@ -236,15 +237,31 @@ export default function PopulateTodoModal({
               <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 <span style={labelStyle}>Assign to</span>
                 <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={inputStyle}>
-                  {staff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
+                  {staff
+                    .filter((s) => !s.isAgent)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  {/* Same "AI agents" group as the New Task assignee picker. */}
+                  {staff.some((s) => s.isAgent) ? (
+                    <optgroup label="AI agents">
+                      {staff
+                        .filter((s) => s.isAgent)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} (AI)
+                          </option>
+                        ))}
+                    </optgroup>
+                  ) : null}
                 </select>
                 {assigneeId !== todo.ownerStaffId ? (
                   <span style={{ fontSize: "11px", color: "#888780" }}>
-                    They&rsquo;ll get an email; you&rsquo;ll be notified when it&rsquo;s marked done or discarded.
+                    {staff.find((s) => s.id === assigneeId)?.isAgent
+                      ? "AI agent -- no email is sent. It shows on the to-do list for admins."
+                      : "They\u2019ll get an email; you\u2019ll be notified when it\u2019s marked done or discarded."}
                   </span>
                 ) : null}
               </label>

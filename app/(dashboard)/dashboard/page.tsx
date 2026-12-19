@@ -54,9 +54,9 @@ export default async function DashboardPage() {
   const basTasks = getBasTasks(board, today);
   const basOverdueCount = basTasks.filter((t) => t.dueDate && t.dueDate < today).length;
   const allClients = tiles.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
-  // No agents: a to-do is a personal email-driven reminder, and assigning
-  // one emails the new owner.
-  const todoStaffOptions = allStaff.filter((s) => !s.isAgent).map((s) => ({ id: s.id, name: s.name }));
+  // Agents included: a to-do can be handed to an AI agent. lib/todos.ts
+  // skips the "assigned to you" email for them.
+  const todoStaffOptions = allStaff.map((s) => ({ id: s.id, name: s.name, isAgent: s.isAgent }));
 
   return (
     <div>

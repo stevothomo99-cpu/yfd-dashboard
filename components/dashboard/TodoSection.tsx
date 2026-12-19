@@ -13,6 +13,7 @@ interface ClientOption {
 interface StaffOption {
   id: string;
   name: string;
+  isAgent?: boolean;
 }
 
 interface TodoSectionProps {

@@ -352,8 +352,9 @@ Phase 1 of the agent build (Claude Doc "YFD Portal agent users: Sarah Connor bui
 **The flag is the one switch everything else keys off:**
 - **XPM sync never touches agents** (`lib/xpmSync.ts`). The stale-staff prune deletes every row with no `xpm_staff_id` and unassigns its tasks; agents are filtered out of that query, and a check constraint (`staff_agent_has_no_xpm_id`) stops an agent ever carrying an XPM id.
 - **Agents are never `included`** — enforced centrally in `mapStaff()` (`included && !is_agent`) rather than at each call site, so timesheets, utilisation, `/team`, `/clients`, Revenue by Client, SkyNet snapshots and every staff/Partner email drop them automatically. `setStaffIncluded` refuses agents.
-- **Explicit exclusions where `included` isn't the filter**: Settings' Included staff roster and its "XPM staff with no login" warning, the Notifications recipients list, the To-Do "Assign to" picker, and the BAS Waiting-on-Customer email to the assignee.
+- **Explicit exclusions where `included` isn't the filter**: Settings' Included staff roster and its "XPM staff with no login" warning, the Notifications recipients list, and the BAS Waiting-on-Customer email to the assignee.
 - **Shown, with an "AI" badge**: My Work's Owner/Assigned-to columns, BAS Status cards, the New Task assignee picker (an "AI agents" group), and the admin staff switcher on My Work (so an admin can open an agent's board).
+- **To-dos can be assigned to an agent**: the To-Do "Assign to" picker has the same "AI agents" group. `notifyTodoAssigned`/`notifyTodoResolved` (`lib/todos.ts`) skip agents, since they have no inbox; admins still see the to-do because they see every to-do.
 - An agent has no login. Its email uses the reserved `.invalid` TLD (`sarah.connor@agents.invalid`) so it can never match a login or receive mail.
 
 **Code depends on the column**: every staff query selects `is_agent`, so **034 must be applied before this code reaches production** — otherwise staff lookups fail.
