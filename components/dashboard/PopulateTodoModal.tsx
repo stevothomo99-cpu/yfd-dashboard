@@ -14,6 +14,7 @@ interface StaffOption {
   id: string;
   name: string;
   isAgent?: boolean;
+  mainSkill?: string | null;
 }
 
 interface PopulateTodoModalProps {
@@ -251,7 +252,7 @@ export default function PopulateTodoModal({
                         .filter((s) => s.isAgent)
                         .map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name} (AI)
+                            {s.name} (AI){s.mainSkill ? ` — ${s.mainSkill}` : ""}
                           </option>
                         ))}
                     </optgroup>

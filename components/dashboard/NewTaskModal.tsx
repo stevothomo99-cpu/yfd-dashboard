@@ -467,7 +467,7 @@ export default function NewTaskModal({ onClose, onCreated, clients, staff, statu
                     .filter((s) => s.isAgent)
                     .map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} (AI)
+                        {s.name} (AI){s.mainSkill ? ` — ${s.mainSkill}` : ""}
                       </option>
                     ))}
                 </optgroup>

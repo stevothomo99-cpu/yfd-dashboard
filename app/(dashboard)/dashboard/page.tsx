@@ -56,7 +56,7 @@ export default async function DashboardPage() {
   const allClients = tiles.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name));
   // Agents included: a to-do can be handed to an AI agent. lib/todos.ts
   // skips the "assigned to you" email for them.
-  const todoStaffOptions = allStaff.map((s) => ({ id: s.id, name: s.name, isAgent: s.isAgent }));
+  const todoStaffOptions = allStaff.map((s) => ({ id: s.id, name: s.name, isAgent: s.isAgent, mainSkill: s.mainSkill }));
 
   return (
     <div>

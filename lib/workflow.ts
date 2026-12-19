@@ -42,17 +42,25 @@ interface StaffRow {
   // Embedded agents row (one-to-one on agents.staff_id). PostgREST returns
   // an object for a one-to-one embed; tolerate an array too, and absence
   // (a staff list cached before this field was selected).
-  agents?: { avatar_url: string | null } | { avatar_url: string | null }[] | null;
+  agents?: AgentEmbed | AgentEmbed[] | null;
+}
+
+interface AgentEmbed {
+  avatar_url: string | null;
+  main_skill: string | null;
 }
 
 // Every staff select goes through this, so the agent avatar comes along
 // wherever a staff row is read.
-const STAFF_COLUMNS = "id, xpm_staff_id, name, email, role, included, is_agent, agents(avatar_url)";
+const STAFF_COLUMNS = "id, xpm_staff_id, name, email, role, included, is_agent, agents(avatar_url, main_skill)";
+
+function agentEmbed(row: StaffRow | undefined): AgentEmbed | null {
+  if (!row || row.is_agent !== true || !row.agents) return null;
+  return (Array.isArray(row.agents) ? row.agents[0] : row.agents) ?? null;
+}
 
 function agentAvatarUrl(row: StaffRow | undefined): string | null {
-  if (!row || row.is_agent !== true || !row.agents) return null;
-  const agent = Array.isArray(row.agents) ? row.agents[0] : row.agents;
-  return agent?.avatar_url ?? null;
+  return agentEmbed(row)?.avatar_url ?? null;
 }
 
 interface CustomerRow {
@@ -142,6 +150,7 @@ function mapStaff(row: StaffRow): WorkflowStaff {
     included: row.included && row.is_agent !== true,
     isAgent: row.is_agent === true,
     avatarUrl: agentAvatarUrl(row),
+    mainSkill: agentEmbed(row)?.main_skill?.trim() || null,
   };
 }
 
